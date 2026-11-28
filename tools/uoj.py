@@ -7,10 +7,14 @@ Reverse-engineered from the live site + UniversalOJ/UOJ-System source:
                where both the token and the salt are embedded in the login
                page's JavaScript.  Response body is exactly 'ok' on success.
   * hack     : the hack form lives on the *submission* page
-               (POST /submission/{id}) with fields
-                 _token, submit-hack=hack, input_upload_type=editor,
-                 input_editor=<input>, use_formatter=on
-               and 302-redirects to /hacks on success.
+               (POST /submission/{id}); field names differ between the live
+               site (hack_hack_input_* + format_input_file, auto-detected)
+               and the open-source system (input_*, use_formatter);
+               302-redirects to /hacks on success.
+  * verdicts : hacks are judged asynchronously; a successful hack adds the
+               input to the problem's Extra Tests and rejudges all its
+               submissions (queue priority: new submissions > rejudges >
+               hacks — expect hours of delay on heavily-rejudged problems).
   * scraping : hack feed (/hacks), submissions list (/submissions, login
                required), submission source (/submission/{id}, login
                required), problem statement (/problem/{id}).
@@ -197,7 +201,9 @@ class UOJClient:
     def problem(self, pid: int) -> dict:
         """Fetch problem title + statement text (markdown-ish)."""
         r = self._get(f"/problem/{pid}")
-        if r.status_code == 404 or "成为404" in r.text or "404" in _strip_tags(re.search(r"<title>([^<]*)</title>", r.text).group(1)):
+        title_m = re.search(r"<title>([^<]*)</title>", r.text)
+        title_txt = _strip_tags(title_m.group(1)) if title_m else ""
+        if r.status_code == 404 or "404" in title_txt.split(" ")[:2]:
             raise UOJError(f"problem {pid} not found")
         m = re.search(r'<h1 class="page-header[^"]*">\s*#(\d+)\.\s*([^<]+?)\s*</h1>', r.text)
         title = m.group(2).strip() if m else f"problem {pid}"
