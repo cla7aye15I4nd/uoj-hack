@@ -112,7 +112,7 @@ rejudges every submission of the problem.
 
 | Problem | ID | Status |
 |---------|----|--------|
-| 树哈希 (tree hashing) | 763 | **✅ hacked (3×)**: #17334 vs sub #895872 (Success, 100→97), #17335 vs sub #895907, #17337 vs sub #872670 — Wagner 8-tree collision on deterministic xorshift-sum hashes. See `problems/763_树哈希/note.md`. |
+| 树哈希 (tree hashing) | 763 | **✅ hacked**: hack #17334 vs sub #895872 → Success! (score 100→97, input in Extra Tests). Hack #17335 vs sub #895907 submitted (queued behind the mass rejudge). Inputs for #872670/#872074 generated & verified, submission pending rejudge. Wagner 8-tree collision on deterministic xorshift-sum hashes. See `problems/763_树哈希/note.md`. |
 | 道路建设 (JOISC2021) | 614 | Recently hacked by others (2). Candidate. |
 | 选圈圈 (APIO2018) | 415 | Recently hacked by others (3). Candidate. |
 | 找寻者 (统一省选2026) | 1060 | Recently hacked by others (1). Candidate. |
