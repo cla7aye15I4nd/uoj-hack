@@ -35,7 +35,12 @@ child hash. Real submissions using exactly this scheme (all AC when found):
 |-----------:|--------|---:|------------|-------------------|
 | #895872 | Z_301 | 114514 | `<<13, >>7, <<17` | **hacked** (100 → 97) |
 | #895907 | cjr2010 | 114514 | `<<11, >>4, <<5, >>14` | hacked |
-| #872670 | — | 1 | `<<11, >>4, <<5, >>13` | hacked |
+| #872670 | HuangHanSheng | 1 | `<<11, >>4, <<5, >>13` | hacked |
+| #872074 | — | 1 | `+10961145, <<13, ~>>7, <<17` (signed) | input generated & verified |
+
+(`~>>` marks an *arithmetic* right shift — submission #872074 hashes with
+signed `long long`, so its `>>` sign-extends; the generator's `~N` step
+syntax reproduces that exactly.)
 
 ### Why the scheme is wrong
 
@@ -74,9 +79,10 @@ Usage:
 
 ```bash
 g++ -O2 -o gen gen_wagner.cpp
-./gen 114514 13 -7 17   hack.in        hack.in   1   # target #895872
+./gen 114514 13 -7 17    hack.in        hack.in   1   # target #895872
 ./gen 114514 11 -4 5 -14 hack_895907.in 2           # target #895907
-./gen 1 11 -4 5 -13     hack_872670.in 3            # target #872670
+./gen 1 11 -4 5 -13      hack_872670.in 3           # target #872670
+./gen 1 +10961145 13 ~7 17 hack_872074.in 4         # target #872074 (signed mixer)
 ```
 
 ## The oracle
@@ -92,6 +98,7 @@ randomness, no chance of a wrong oracle.
 tools/verify.sh 763_树哈希 hack.in weak.cpp             # 35 vs 34  ✅
 tools/verify.sh 763_树哈希 hack_895907.in weak_895907.cpp  # 37 vs 36  ✅
 tools/verify.sh 763_树哈希 hack_872670.in weak_872670.cpp  # 40 vs 39  ✅
+tools/verify.sh 763_树哈希 hack_872074.in weak_872074.cpp  # 41 vs 40  ✅
 ```
 
 All three weak programs output the correct answer (4) on the official sample,
@@ -104,6 +111,14 @@ i.e. they are genuinely-AC solutions with a covert error, not broken programs.
 | #17334 | #895872 | **Success!** | 2026-11-28, input added to Extra Tests, submission score 100 → 97 |
 | #17335 | #895907 | Success! | same technique, fresh input |
 | (see README) | #872670 | — | generated & verified, submitted |
+
+## Finding targets automatically
+
+`tools/hunt_weak.py 763 --pages N` downloads AC sources and classifies them
+against the signature library (deterministic-sum-hash / time-seeded rng /
+randomized / canonical-form), printing the Wagner-attackable submission ids.
+This is how the four targets above were found (the manual version of the
+same grep is what seeded the signature library).
 
 ## Other schemes on the AC list (for future reference)
 

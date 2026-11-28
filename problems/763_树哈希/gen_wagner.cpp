@@ -19,11 +19,14 @@
 //
 // Usage:
 //   g++ -O2 -o gen gen_wagner.cpp
-//   ./gen <C> <shift...> <out.in> <seed>
-//     <shift>  signed ints, applied left-to-right: >0 → x^=x<<s, <0 → x^=x>>|s|
+//   ./gen <C> <step...> <out.in> <seed>
+//     <step>   signed ints, applied left-to-right: >0 → x^=x<<s, <0 → x^=x>>|s|;
+//              +N → x += N (constant add inside the mixer);
+//              ~N → arithmetic right shift x ^= (i64)x>>N (for signed mixers)
 //   e.g. (submission #895872):  ./gen 114514 13 -7 17 hack.in 1
 //        (submission #895907):  ./gen 114514 11 -4 5 -14 hack_895907.in 2
 //        (submission #872670):  ./gen 1 11 -4 5 -13 hack_872670.in 3
+//        (submission #872074):  ./gen 1 +10961145 13 ~7 17 hack_872074.in 4
 //
 // The generator *verifies* its own output: it re-simulates the target hash on
 // the emitted tree, asserts h(P1) == h(P2), and asserts the weak answer is
@@ -34,12 +37,15 @@ using namespace std;
 using u64 = unsigned long long;
 
 static u64 C;
-static vector<int> shifts;  // signed: >0 → <<, <0 → >>
-
+static vector<pair<char,int>> steps;  // ('a',k) → x+=k; ('l',k) → x^=x<<k;
+                                        // ('r',k) → logical x^=x>>k;
+                                        // ('A',k) → arithmetic x^=(i64)x>>k (signed >>)
 static u64 F(u64 x) {
-    for (int s : shifts) {
-        if (s > 0) x ^= x << s;
-        else       x ^= x >> (-s);
+    for (auto [op, s] : steps) {
+        if (op == 'a')      x += (u64)s;
+        else if (op == 'l') x ^= x << s;
+        else if (op == 'A') x ^= (u64)((long long)x >> s);
+        else                x ^= x >> s;
     }
     return x;
 }
@@ -207,7 +213,13 @@ int main(int argc, char** argv) {
         return 2;
     }
     C = strtoull(argv[1], nullptr, 10);
-    for (int i = 2; i < argc - 2; i++) shifts.push_back(atoi(argv[i]));
+    for (int i = 2; i < argc - 2; i++) {
+        string s = argv[i];
+        if (s[0] == '+') steps.push_back({'a', atoi(s.c_str() + 1)});
+        else if (s[0] == '~') steps.push_back({'A', atoi(s.c_str() + 1)});
+        else if (atoi(s.c_str()) > 0) steps.push_back({'l', atoi(s.c_str())});
+        else steps.push_back({'r', -atoi(s.c_str())});
+    }
     const char* outPath = argv[argc - 2];
     rng64.seed(strtoull(argv[argc - 1], nullptr, 10) ^ 0x9e3779b97f4a7c15ULL);
 
