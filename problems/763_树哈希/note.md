@@ -109,8 +109,30 @@ i.e. they are genuinely-AC solutions with a covert error, not broken programs.
 | hack id | submission | result | note |
 |--------:|-----------:|--------|------|
 | #17334 | #895872 | **Success!** | 2026-11-28, input added to Extra Tests, submission score 100 → 97 |
-| #17335 | #895907 | Success! | same technique, fresh input |
-| (see README) | #872670 | — | generated & verified, submitted |
+| #17335 | #895907 | submitted (queued) | verified locally 37 vs 36 |
+| — | #872670 | input ready | verified locally 40 vs 39; submission mid-rejudge, form hidden |
+| — | #872074 | input ready | verified locally 41 vs 40; same |
+
+**Queue dynamics (learned the hard way):** a successful hack triggers a mass
+rejudge of every submission of the problem, and the judge's priority is
+new submissions > custom tests > rejudges > hacks. After hack #17334, ~3000
+rejudges are queued ahead of hack #17335 (the sweep moves oldest→newest by
+submission id). Expect hours-to-days of delay for follow-up hacks on the
+same problem. The judge fetch code confirming this:
+`web/app/controllers/judge/submit.php` → `findSubmissionToJudge()`.
+
+## Firing the remaining hacks (when the rejudge clears)
+
+```bash
+# check whether the targets are AC + hackable again:
+python3 tools/uoj.py source 872670 | head -1   # hackable=True in the summary
+# then:
+python3 tools/uoj.py hack 872670 --input problems/763_树哈希/hack_872670.in --wait 600
+python3 tools/uoj.py hack 872074 --input problems/763_树哈希/hack_872074.in --wait 600
+```
+(If a target dropped below 100 during the rejudge, pick a fresh target with
+`python3 tools/hunt_weak.py 763 --pages 8` instead and regenerate an input
+with `gen_wagner.cpp` for its exact C/mixer.)
 
 ## Finding targets automatically
 
