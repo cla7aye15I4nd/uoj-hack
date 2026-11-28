@@ -1,0 +1,12 @@
+# credentials & sessions — NEVER commit
+cred.json
+.uoj_session.json
+cookies.json
+
+# compiled artifacts (regenerate with tools/verify.sh)
+*.bin
+*.exe
+
+# scratch
+__pycache__/
+*.log
