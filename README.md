@@ -136,6 +136,27 @@ rejudges every submission of the problem.
 **not** be committed. To use it programmatically, load it and pass it to the
 UOJ API or a CLI tool.
 
+## Rust CLI, Dataset Builder & Emulated Backend Environments
+
+All workspace glue, UOJ client traffic, resumable dataset pulling, and parallel sandboxed evaluation are implemented in pure Rust (`Cargo.toml` + `src/`), paired with UOJ's real `testlib.h` and builtin checkers under `judger/`.
+
+```bash
+# Build the Rust binary
+cargo build --release
+
+# Pull all UOJ problems & hack records into dataset/ (resumable, polite)
+./target/release/uoj-hack dataset --stage all --delay 0.45
+
+# Self-verify all 5 emulated UOJ backend environments under envs/
+./target/release/uoj-hack env-check
+
+# Evaluate a candidate counterexample input or generator against a solution pool
+./target/release/uoj-hack eval-env envs/79_general_matching --input hack.in
+./target/release/uoj-hack eval-env envs/127_program_analysis --generator gen.cpp
+```
+
+See [`envs/README.md`](envs/README.md) for the **top-5 most-hacked UOJ emulated backend environments** (`#111`, `#151`, `#79` SPJ, `#127`, `#179` SPJ) and the pool-based differential open-hack task spec.
+
 ## References
 
 - UOJ hack feed: <https://uoj.ac/hacks?status=1>

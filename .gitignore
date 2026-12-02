@@ -3,10 +3,15 @@ cred.json
 .uoj_session.json
 cookies.json
 
-# compiled artifacts (regenerate with tools/verify.sh)
+# compiled artifacts (regenerate with tools/verify.sh or cargo build)
 *.bin
 *.exe
+target/
+.eval_cache/
 
 # scratch
 __pycache__/
 *.log
+
+# scraped dataset (large, regenerable via `uoj-hack dataset`)
+dataset/

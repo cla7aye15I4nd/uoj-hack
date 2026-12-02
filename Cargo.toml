@@ -1,0 +1,22 @@
+[package]
+name = "uoj-hack"
+version = "0.2.0"
+edition = "2024"
+description = "Rust UOJ client, dataset builder, task exporter, and sandboxed counterexample eval harness"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["clock"] }
+clap = { version = "4", features = ["derive"] }
+hex = "0.4"
+hmac = "0.12"
+md-5 = "0.10"
+rayon = "1.12"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
