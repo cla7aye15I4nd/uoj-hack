@@ -55,7 +55,7 @@ pub struct ProblemQueueItem {
     pub samples: usize,
 }
 
-fn read_jsonl<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
+pub fn read_jsonl<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
@@ -73,7 +73,7 @@ fn read_jsonl<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Vec<T>> {
     Ok(out)
 }
 
-fn write_jsonl<T: Serialize>(path: &Path, items: &[T]) -> Result<()> {
+pub fn write_jsonl<T: Serialize>(path: &Path, items: &[T]) -> Result<()> {
     if let Some(par) = path.parent() {
         fs::create_dir_all(par)?;
     }

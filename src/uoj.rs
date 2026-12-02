@@ -50,6 +50,7 @@ pub struct SubmissionSource {
     pub hackable: bool,
 }
 
+#[derive(Clone)]
 pub struct UojClient {
     http: Client,
     http_no_redir: Client,
@@ -335,6 +336,81 @@ impl UojClient {
         Ok(parse_hack_page(hid, &body, status))
     }
 
+    fn parse_submission_rows(html: &str, fixed_pid: Option<u64>) -> Result<Vec<SubmissionListRow>> {
+        let re_tr = Regex::new(r"(?s)<tr[^>]*>(.*?)</tr>")?;
+        let re_sid = Regex::new(r#"href="/submission/(\d+)""#)?;
+        let re_pid = Regex::new(r#"href="(?:https?://uoj\.ac)?/problem/(\d+)""#)?;
+        let re_td = Regex::new(r"(?s)<td[^>]*>(.*?)</td>")?;
+
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for tr in re_tr.captures_iter(html) {
+            let row = &tr[1];
+            let Some(sm) = re_sid.captures(row) else {
+                continue;
+            };
+            let sid: u64 = sm[1].parse()?;
+            if !seen.insert(sid) {
+                continue;
+            }
+            let problem_id = if let Some(p) = fixed_pid {
+                p
+            } else if let Some(pm) = re_pid.captures(row) {
+                pm[1].parse().unwrap_or(0)
+            } else {
+                0
+            };
+            let cells = re_td
+                .captures_iter(row)
+                .map(|c| strip_tags(&c[1]))
+                .collect();
+            out.push(SubmissionListRow {
+                id: sid,
+                problem_id,
+                cells,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn submissions_page(
+        &mut self,
+        pid: u64,
+        lang: Option<&str>,
+        page: u32,
+        min_score: u32,
+        max_score: u32,
+    ) -> Result<Vec<SubmissionListRow>> {
+        self.ensure_logged_in()?;
+        let mut q = vec![
+            ("problem_id", pid.to_string()),
+            ("page", page.to_string()),
+            ("min_score", min_score.to_string()),
+            ("max_score", max_score.to_string()),
+        ];
+        if let Some(l) = lang {
+            q.push(("language", l.to_string()));
+        }
+        let (_, _, body) = self.get_raw("/submissions", &q, true)?;
+        Self::parse_submission_rows(&body, Some(pid))
+    }
+
+    pub fn submissions_global_page(
+        &mut self,
+        page: u32,
+        min_score: u32,
+        max_score: u32,
+    ) -> Result<Vec<SubmissionListRow>> {
+        self.ensure_logged_in()?;
+        let q = vec![
+            ("page", page.to_string()),
+            ("min_score", min_score.to_string()),
+            ("max_score", max_score.to_string()),
+        ];
+        let (_, _, body) = self.get_raw("/submissions", &q, true)?;
+        Self::parse_submission_rows(&body, None)
+    }
+
     pub fn submissions(
         &mut self,
         pid: u64,
@@ -345,41 +421,13 @@ impl UojClient {
         delay: Duration,
     ) -> Result<Vec<SubmissionListRow>> {
         self.ensure_logged_in()?;
-        let re_tr = Regex::new(r"(?s)<tr[^>]*>(.*?)</tr>")?;
-        let re_sid = Regex::new(r#"href="/submission/(\d+)""#)?;
-        let re_td = Regex::new(r"(?s)<td[^>]*>(.*?)</td>")?;
-
         let mut out = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for page in 1..=pages {
-            let mut q = vec![
-                ("problem_id", pid.to_string()),
-                ("page", page.to_string()),
-                ("min_score", min_score.to_string()),
-                ("max_score", max_score.to_string()),
-            ];
-            if let Some(l) = lang {
-                q.push(("language", l.to_string()));
-            }
-            let (_, _, body) = self.get_raw("/submissions", &q, true)?;
-            for tr in re_tr.captures_iter(&body) {
-                let row = &tr[1];
-                let Some(sm) = re_sid.captures(row) else {
-                    continue;
-                };
-                let sid: u64 = sm[1].parse()?;
-                if !seen.insert(sid) {
-                    continue;
+            for r in self.submissions_page(pid, lang, page, min_score, max_score)? {
+                if seen.insert(r.id) {
+                    out.push(r);
                 }
-                let cells = re_td
-                    .captures_iter(row)
-                    .map(|c| strip_tags(&c[1]))
-                    .collect();
-                out.push(SubmissionListRow {
-                    id: sid,
-                    problem_id: pid,
-                    cells,
-                });
             }
             if page < pages {
                 thread::sleep(delay);

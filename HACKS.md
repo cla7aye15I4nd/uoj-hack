@@ -1,7 +1,7 @@
 # UOJ Local & Live Hack Report
 
-- Updated: `2026-12-02T01:18:08.674624670+00:00`
-- Emulated Environments: **5**
+- Updated: `2026-12-02T01:30:29.938646089+00:00`
+- Emulated Environments: **8**
 - Local Verified Candidates: **4** (`0` queued, `1` skipped)
 - Live UOJ Submissions: **3** (`3` Success!, `0` Failed., `0` Pending)
 
@@ -31,4 +31,7 @@ _Queue is currently empty._
 | `127_program_analysis` | 1 |
 | `151_doudizhu` | 2 |
 | `179_linear_programming` | 0 |
+| `219_excellent_splitting` | 0 |
+| `624_card_game` | 0 |
+| `71_k_small_cuts` | 0 |
 | `79_general_matching` | 0 |

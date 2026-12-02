@@ -1,6 +1,8 @@
 mod dataset;
 mod eval;
+mod hash_scan;
 mod parse;
+mod pi_worker;
 mod queue;
 mod task;
 mod uoj;
@@ -158,6 +160,66 @@ enum Cmd {
     },
     /// Render root `HACKS.md` summary from `results/` and `envs/*/hack_candidates.jsonl`
     RenderReport,
+    /// Crawl recent global 100-pt C++ AC submissions across ALL UOJ problems and detect hash vulns
+    CrawlAc {
+        #[arg(long, default_value_t = 1)]
+        start_page: u32,
+        #[arg(long, default_value_t = 150)]
+        max_pages: u32,
+        #[arg(long, default_value_t = 4)]
+        concurrency: usize,
+        #[arg(long, default_value_t = 0.25)]
+        delay: f64,
+    },
+    /// Offline rescan of all cached AC C++ files under `dataset/solutions_cache/`
+    RescanCache,
+    /// Scan top queued traditional problems and detect hackable AC C++ hash vulnerabilities
+    ScanHash {
+        #[arg(long, default_value_t = 0)]
+        start_rank: usize,
+        #[arg(long, default_value_t = 25)]
+        limit_problems: usize,
+        #[arg(long, default_value_t = 12)]
+        sols_per_problem: usize,
+        #[arg(long, default_value_t = 4)]
+        concurrency: usize,
+        #[arg(long, default_value_t = 0.25)]
+        delay: f64,
+    },
+    /// Invoke `pi` with GLM to locally construct & verify a hack for a single target
+    PiHack {
+        pid: u64,
+        sid: u64,
+        #[arg(long)]
+        vuln_class: String,
+        #[arg(long, default_value = "glm-5.4")]
+        model: String,
+        #[arg(long, default_value = "zai-coding-cn")]
+        provider: String,
+        #[arg(long, default_value = "medium")]
+        thinking: String,
+        #[arg(long, default_value_t = 420)]
+        timeout_secs: u64,
+    },
+    /// Dispatch parallel `pi` GLM workers over `results/hash_targets.jsonl`
+    PiBatch {
+        #[arg(long, default_value_t = 4)]
+        workers: usize,
+        #[arg(long, default_value_t = 12)]
+        max_targets: usize,
+        #[arg(long, default_value = "glm-5.4")]
+        model: String,
+        #[arg(long, default_value = "zai-coding-cn")]
+        provider: String,
+        #[arg(long, default_value = "medium")]
+        thinking: String,
+        #[arg(long, default_value_t = 420)]
+        timeout_secs: u64,
+        #[arg(long, default_value = "")]
+        skip_pids: String,
+        #[arg(long)]
+        poll_loop: bool,
+    },
 }
 
 fn find_root(explicit: Option<PathBuf>) -> PathBuf {
@@ -493,6 +555,87 @@ fn main() -> Result<()> {
         Cmd::RenderReport => {
             queue::render_hacks_md(&root)?;
             println!("rendered {}", root.join("HACKS.md").display());
+        }
+        Cmd::CrawlAc {
+            start_page,
+            max_pages,
+            concurrency,
+            delay,
+        } => {
+            let mut c = UojClient::new(root.clone())?;
+            let d = Duration::from_secs_f64(delay.max(0.15));
+            hash_scan::crawl_ac_global(&root, &mut c, start_page, max_pages, concurrency, d)?;
+        }
+        Cmd::RescanCache => {
+            hash_scan::rescan_cache(&root)?;
+        }
+        Cmd::ScanHash {
+            start_rank,
+            limit_problems,
+            sols_per_problem,
+            concurrency,
+            delay,
+        } => {
+            let mut c = UojClient::new(root.clone())?;
+            let d = Duration::from_secs_f64(delay.max(0.15));
+            hash_scan::scan_hash_targets(
+                &root,
+                &mut c,
+                start_rank,
+                limit_problems,
+                sols_per_problem,
+                concurrency,
+                d,
+            )?;
+        }
+        Cmd::PiHack {
+            pid,
+            sid,
+            vuln_class,
+            model,
+            provider,
+            thinking,
+            timeout_secs,
+        } => {
+            let ok = pi_worker::run_pi_hack(
+                &root,
+                pid,
+                sid,
+                &vuln_class,
+                &model,
+                &provider,
+                &thinking,
+                timeout_secs,
+            )?;
+            if !ok {
+                std::process::exit(1);
+            }
+        }
+        Cmd::PiBatch {
+            workers,
+            max_targets,
+            model,
+            provider,
+            thinking,
+            timeout_secs,
+            skip_pids,
+            poll_loop,
+        } => {
+            let skips: std::collections::HashSet<u64> = skip_pids
+                .split(',')
+                .filter_map(|s| s.trim().parse::<u64>().ok())
+                .collect();
+            pi_worker::run_pi_batch(
+                &root,
+                workers,
+                max_targets,
+                &model,
+                &provider,
+                &thinking,
+                timeout_secs,
+                &skips,
+                poll_loop,
+            )?;
         }
     }
     Ok(())
