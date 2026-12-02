@@ -1,0 +1,1 @@
+{"problem_id":127,"env_dir":"envs/127_program_analysis","submission_id":876013,"payload_path":"envs/127_program_analysis/tests/gen_hack_876013_tle.cpp","language":"C++17","trigger_kind":"TLE_DIVERGENCE","summary":"unordered_map<int,int> identity hash collision against reserve(2*n) prime bucket 202409 -> TLE","created_at":"2026-12-02T01:09:50Z"}

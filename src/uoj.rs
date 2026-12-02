@@ -407,10 +407,40 @@ impl UojClient {
         })
     }
 
+    pub fn inspect_hack_form(&mut self, submission_id: u64) -> Result<Vec<(String, String)>> {
+        self.ensure_logged_in()?;
+        let path = format!("/submission/{}", submission_id);
+        let (_, _, page) = self.get_raw(&path, &[], true)?;
+        let re_sel = Regex::new(r#"(?s)<select[^>]*name="hack_hack_input_language"[^>]*>(.*?)</select>"#)?;
+        let mut opts = Vec::new();
+        if let Some(cap) = re_sel.captures(&page) {
+            let re_opt = Regex::new(r#"(?s)<option[^>]*value="([^"]*)"[^>]*>(.*?)</option>"#)?;
+            for m in re_opt.captures_iter(&cap[1]) {
+                opts.push((m[1].to_string(), strip_tags(&m[2])));
+            }
+        }
+        // Also check input_upload_type options / size hints
+        let re_lbl = Regex::new(r#"(?s)<form[^>]*id="form-hack"[^>]*>(.*?)</form>"#)?;
+        if let Some(cap) = re_lbl.captures(&page) {
+            for line in strip_tags(&cap[1]).lines() {
+                let s = line.trim();
+                if !s.is_empty() && (s.contains("KB") || s.contains("MB") || s.contains("生成器") || s.contains("大小") || s.contains("字节")) {
+                    opts.push(("_hint".to_string(), s.to_string()));
+                }
+            }
+        }
+        let re_js = Regex::new(r#"source_code_form_group\('hack_hack_input'[^\n]*"#)?;
+        if let Some(m) = re_js.find(&page) {
+            opts.push(("js_call".to_string(), m.as_str().to_string()));
+        }
+        Ok(opts)
+    }
+
     pub fn submit_hack(
         &mut self,
         submission_id: u64,
         input_text: &str,
+        language: &str,
         use_formatter: bool,
     ) -> Result<u64> {
         self.ensure_logged_in()?;
@@ -427,7 +457,7 @@ impl UojClient {
             || page.contains("source_code_form_group('hack_hack_input'")
         {
             fields.push(("hack_hack_input_upload_type", "editor".to_string()));
-            fields.push(("hack_hack_input_language", "plain:direct".to_string()));
+            fields.push(("hack_hack_input_language", language.to_string()));
             fields.push(("hack_hack_input_editor", input_text.to_string()));
             if use_formatter {
                 fields.push(("format_input_file", "on".to_string()));
@@ -462,6 +492,97 @@ impl UojClient {
             .ok_or_else(|| anyhow!("hack submitted but not found on feed"))?
             .hack_id;
         Ok(hid)
+    }
+
+    pub fn submissions_recent(&mut self, pid: u64) -> Result<Vec<SubmissionListRow>> {
+        self.ensure_logged_in()?;
+        let re_tr = Regex::new(r"(?s)<tr[^>]*>(.*?)</tr>")?;
+        let re_sid = Regex::new(r#"href="/submission/(\d+)""#)?;
+        let re_td = Regex::new(r"(?s)<td[^>]*>(.*?)</td>")?;
+
+        let q = vec![
+            ("problem_id", pid.to_string()),
+            ("page", "1".to_string()),
+        ];
+        let (_, _, body) = self.get_raw("/submissions", &q, true)?;
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for tr in re_tr.captures_iter(&body) {
+            let row = &tr[1];
+            let Some(sm) = re_sid.captures(row) else {
+                continue;
+            };
+            let sid: u64 = sm[1].parse()?;
+            if !seen.insert(sid) {
+                continue;
+            }
+            let cells = re_td
+                .captures_iter(row)
+                .map(|c| strip_tags(&c[1]))
+                .collect();
+            out.push(SubmissionListRow {
+                id: sid,
+                problem_id: pid,
+                cells,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn hacks_for_problem(&mut self, pid: u64, pages: u32) -> Result<Vec<HackIndexRow>> {
+        let mut out = Vec::new();
+        for page in 1..=pages {
+            let q = vec![
+                ("problem_id", pid.to_string()),
+                ("page", page.to_string()),
+            ];
+            let (_, _, body) = self.get_raw("/hacks", &q, true)?;
+            let rows = parse_feed_rows(&body);
+            if rows.is_empty() {
+                break;
+            }
+            out.extend(rows);
+            if page < pages {
+                thread::sleep(Duration::from_millis(400));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn is_problem_idle(&mut self, pid: u64) -> Result<(bool, String)> {
+        fn is_busy_status(s: &str) -> bool {
+            let low = s.trim().to_ascii_lowercase();
+            low.is_empty()
+                || low.contains("waiting")
+                || low.contains("judging")
+                || low.contains("pending")
+                || low.contains("rejudging")
+                || low.contains("compiling")
+        }
+
+        for row in self.hacks_for_problem(pid, 1)? {
+            if row.result.as_deref().map(is_busy_status).unwrap_or(true) {
+                return Ok((
+                    false,
+                    format!(
+                        "ongoing hack #{} ({})",
+                        row.hack_id,
+                        row.result.unwrap_or_default()
+                    ),
+                ));
+            }
+        }
+        for row in self.submissions_recent(pid)? {
+            if let Some(cell) = row.cells.get(3) {
+                if is_busy_status(cell) {
+                    return Ok((
+                        false,
+                        format!("ongoing submission #{} ({})", row.id, cell),
+                    ));
+                }
+            }
+        }
+        Ok((true, "idle".to_string()))
     }
 
     pub fn root(&self) -> &Path {

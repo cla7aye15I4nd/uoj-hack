@@ -1,0 +1,1 @@
+{"problem_id":111,"env_dir":"envs/111_jakarta_skyscrapers","submission_id":880457,"payload_path":"envs/111_jakarta_skyscrapers/tests/gen_hack_880457_tle.cpp","language":"C++17","trigger_kind":"TLE_DIVERGENCE","summary":"0-1 BFS missing visited check on push/pop allows dual-chain injection of ~250M duplicate deque pushes -> TLE","created_at":"2026-12-02T01:09:52Z"}

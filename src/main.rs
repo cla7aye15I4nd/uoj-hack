@@ -1,6 +1,7 @@
 mod dataset;
 mod eval;
 mod parse;
+mod queue;
 mod task;
 mod uoj;
 
@@ -88,14 +89,23 @@ enum Cmd {
         max_pages: u32,
         #[arg(long, default_value_t = 0.45)]
         delay: f64,
+        /// Skip submissions where live UOJ page has no hack form (hackable=false)
+        #[arg(long)]
+        only_hackable: bool,
     },
     /// Submit a hack against a live UOJ submission
     Hack {
         sid: u64,
         #[arg(long)]
-        input: PathBuf,
+        input: Option<PathBuf>,
+        /// Language value for UOJ hack form (default: "plain:direct", or generator lang e.g. "C++17")
+        #[arg(long, default_value = "plain:direct")]
+        language: String,
         #[arg(long)]
         no_formatter: bool,
+        /// Inspect available hack form languages/options without submitting
+        #[arg(long)]
+        inspect: bool,
     },
     /// Pull and build the UOJ problems + hacks dataset (resumable, polite)
     Dataset {
@@ -135,6 +145,19 @@ enum Cmd {
         #[arg(long, default_value = "weak.cpp")]
         weak: PathBuf,
     },
+    /// Check whether a UOJ problem currently has no ongoing submissions or hacks
+    ProblemIdle {
+        pid: u64,
+    },
+    /// Build `results/problem_queue.jsonl` ordered by historical hacks descending
+    InitQueue,
+    /// Refresh pending hack verdicts and submit at most 1 queued candidate for an idle problem
+    SubmitNext {
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Render root `HACKS.md` summary from `results/` and `envs/*/hack_candidates.jsonl`
+    RenderReport,
 }
 
 fn find_root(explicit: Option<PathBuf>) -> PathBuf {
@@ -269,6 +292,7 @@ fn main() -> Result<()> {
             count,
             max_pages,
             delay,
+            only_hackable,
         } => {
             let mut c = UojClient::new(root.clone())?;
             let out = resolve_path(&root, &out_dir);
@@ -297,9 +321,13 @@ fn main() -> Result<()> {
                 }
                 match c.submission_source(row.id) {
                     Ok(src) => {
-                        fs::write(&fpath, &src.source)?;
-                        saved += 1;
-                        println!("  saved #{}.cpp ({}, {} bytes)", row.id, src.language, src.source.len());
+                        if only_hackable && !src.hackable {
+                            println!("  skip #{} (not hackable)", row.id);
+                        } else {
+                            fs::write(&fpath, &src.source)?;
+                            saved += 1;
+                            println!("  saved #{}.cpp ({}, {} bytes)", row.id, src.language, src.source.len());
+                        }
                     }
                     Err(e) => eprintln!("  [WARN] #{}: {}", row.id, e),
                 }
@@ -310,12 +338,22 @@ fn main() -> Result<()> {
         Cmd::Hack {
             sid,
             input,
+            language,
             no_formatter,
+            inspect,
         } => {
             let mut c = UojClient::new(root)?;
-            let data = fs::read_to_string(&input)?;
-            let hid = c.submit_hack(sid, &data, !no_formatter)?;
-            println!("hack #{} submitted against submission #{}", hid, sid);
+            if inspect {
+                let opts = c.inspect_hack_form(sid)?;
+                for (k, v) in opts {
+                    println!("{} => {}", k, v);
+                }
+            } else {
+                let input = input.ok_or_else(|| anyhow::anyhow!("--input is required unless --inspect is set"))?;
+                let data = fs::read_to_string(&input)?;
+                let hid = c.submit_hack(sid, &data, &language, !no_formatter)?;
+                println!("hack #{} submitted against submission #{} (lang={})", hid, sid, language);
+            }
         }
         Cmd::Dataset {
             stage,
@@ -436,6 +474,25 @@ fn main() -> Result<()> {
                 pd.join(weak)
             };
             eval::eval_legacy_pair(&root, &pd, &ip, &wp)?;
+        }
+        Cmd::ProblemIdle { pid } => {
+            let mut c = UojClient::new(root)?;
+            let (idle, reason) = c.is_problem_idle(pid)?;
+            println!("problem #{}: {}", pid, reason);
+            if !idle {
+                std::process::exit(1);
+            }
+        }
+        Cmd::InitQueue => {
+            queue::init_problem_queue(&root)?;
+        }
+        Cmd::SubmitNext { dry_run } => {
+            let mut c = UojClient::new(root.clone())?;
+            queue::submit_next(&root, &mut c, dry_run)?;
+        }
+        Cmd::RenderReport => {
+            queue::render_hacks_md(&root)?;
+            println!("rendered {}", root.join("HACKS.md").display());
         }
     }
     Ok(())
